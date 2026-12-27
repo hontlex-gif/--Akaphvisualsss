@@ -1,0 +1,55 @@
+
+name: AkaphVisuals Build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract source archive
+        run: |
+          ZIP=$(find . -maxdepth 1 -name 'AkaphVisuals-*.zip' | sort -V | tail -1)
+          if [ -z "$ZIP" ]; then
+            echo "Source ZIP not found!"
+            exit 1
+          fi
+          mkdir proj
+          unzip -o "$ZIP" -d proj
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Locate Gradle project
+        run: |
+          BUILD_FILE=$(find "$GITHUB_WORKSPACE/proj" -name build.gradle -o -name build.gradle.kts | head -1)
+          if [ -z "$BUILD_FILE" ]; then
+            echo "Gradle build file not found!"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$BUILD_FILE")" >> "$GITHUB_ENV"
+
+      - name: Build project
+        run: gradle clean build --no-daemon
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Upload compiled JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: AkaphVisuals-Final-Build
+          path: ${{ env.PROJECT_DIR }}/build/libs/*.jar
+          if-no-files-found: error
